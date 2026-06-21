@@ -1,0 +1,138 @@
+import sys
+import tkinter as tk
+from tkinter import scrolledtext
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+
+# Try to set up NLTK components with a fallback safety net
+try:
+    import nltk
+    from nltk.stem import WordNetLemmatizer
+    from nltk.tokenize import word_tokenize
+   
+    # Force download locally, ignore SSL certificate issues on old OS
+    import ssl
+    try:
+        _create_unverified_https_context = ssl._create_unverified_context
+    except AttributeError:
+        pass
+    else:
+        ssl._create_default_https_context = _create_unverified_https_context
+
+    nltk.download('punkt', quiet=True)
+    nltk.download('wordnet', quiet=True)
+    lemmatizer = WordNetLemmatizer()
+    NLTK_AVAILABLE = True
+except Exception as e:
+    print(f"NLTK initialization warning: {e}. Switching to native fallback.")
+    NLTK_AVAILABLE = False
+
+# 📝 Technical / Training FAQ Database
+FAQ_DATA = {
+    "what is artificial intelligence and machine learning?": "AI is the broad concept of machines acting smartly, while Machine Learning is a subset where machines learn patterns from data autonomously.",
+    "how does python handle natural language processing?": "Python uses specialized NLP libraries like NLTK or SpaCy to tokenize text, remove stop words, clean syntax, and convert human strings into numerical vectors.",
+    "what is the role of tokenization in nlp pipelines?": "Tokenization breaks continuous strings of text down into distinct structural pieces or individual words, which can then be vectorized.",
+    "explain the difference between stemming and lemmatization.": "Stemming bluntly chops off word prefixes/suffixes, while Lemmatization looks at the dictionary root (lemma) using linguistic context.",
+    "how does cosine similarity evaluate user text input?": "It treats sentences as vectors in a multi-dimensional geometric space and evaluates the cosine angle between them. A score of 1 means perfectly identical orientation."
+}
+
+faq_questions = list(FAQ_DATA.keys())
+
+def advanced_nlp_preprocess(text):
+    """Preprocesses text using NLTK lemmatizer or a built-in Python fallback."""
+    text_clean = text.lower().strip()
+   
+    if NLTK_AVAILABLE:
+        try:
+            tokens = word_tokenize(text_clean)
+            cleaned_tokens = [lemmatizer.lemmatize(token) for token in tokens if token.isalnum()]
+            return " ".join(cleaned_tokens)
+        except:
+            pass # If NLTK fails mid-execution, fall through to native basic processing
+           
+    # 🚀 Pure Python Fail-safe Fallback (Guaranteed to work on Windows 7)
+    punctuation = '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~'
+    pure_tokens = text_clean.translate(str.maketrans('', '', punctuation)).split()
+    return " ".join(pure_tokens)
+
+def get_ai_bot_response(user_query, threshold=0.20):
+    """Core AI Engine: Processes data via NLP and finds similarity metrics"""
+    try:
+        processed_query = advanced_nlp_preprocess(user_query)
+        if not processed_query:
+            return "Please ask a structured technical question."
+       
+        processed_faqs = [advanced_nlp_preprocess(q) for q in faq_questions]
+        corpus = [processed_query] + processed_faqs
+       
+        # Build vector models
+        vectorizer = TfidfVectorizer(ngram_range=(1, 2))
+        matrix = vectorizer.fit_transform(corpus)
+       
+        # Matrix evaluations
+        scores = cosine_similarity(matrix[0:1], matrix[1:])
+        best_index = scores.argmax()
+        highest_score = scores[0][best_index]
+       
+        if highest_score >= threshold:
+            matched_raw_question = faq_questions[best_index]
+            return FAQ_DATA[matched_raw_question]
+        else:
+            return f"System Notification: Match confidence too low ({highest_score:.2f}). Could you rephrase your question?"
+    except Exception as error_msg:
+        # Returns the exact mathematical/code error directly to the interface
+        return f"ALGORITHM ERROR: {str(error_msg)}"
+
+class InternshipChatBotUI:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Advanced AI/NLP Chat Interface - Production Demo")
+        self.root.geometry("500x600")
+        self.root.configure(bg="#111827")
+       
+        header = tk.Label(root, text="🤖 NLP Core Core Interaction Matrix", font=("Consolas", 12, "bold"), bg="#1F2937", fg="#10B981", pady=12)
+        header.pack(fill=tk.X)
+       
+        self.chat_log = scrolledtext.ScrolledText(root, font=("Consolas", 10), state='disabled', bg="#1F2937", fg="#F9FAFB", wrap=tk.WORD, insertbackground="white")
+        self.chat_log.pack(padx=15, pady=15, fill=tk.BOTH, expand=True)
+       
+        self.post_log_update("System", "NLP Engine Engaged. Ready for execution.")
+       
+        input_frame = tk.Frame(root, bg="#111827")
+        input_frame.pack(fill=tk.X, padx=15, pady=(0, 15))
+       
+        self.entry_box = tk.Entry(input_frame, font=("Arial", 11), bg="#374151", fg="white", insertbackground="white", bd=1)
+        self.entry_box.pack(side=tk.LEFT, fill=tk.X, expand=True, ipady=6)
+        self.entry_box.bind("<Return>", self.trigger_processing)
+       
+        run_btn = tk.Button(input_frame, text="EXECUTE", font=("Consolas", 9, "bold"), bg="#10B981", fg="#111827", width=10, command=self.trigger_processing, activebackground="#34D399")
+        run_btn.pack(side=tk.RIGHT, padx=(10, 0))
+
+    def post_log_update(self, identity, content):
+        self.chat_log.configure(state='normal')
+        if identity == "You":
+            self.chat_log.insert(tk.END, ">>> User Query: " + content + "\n", "user_tag")
+        else:
+            self.chat_log.insert(tk.END, "[AI Engine]: " + content + "\n\n", "ai_tag")
+       
+        self.chat_log.tag_config("user_tag", foreground="#9CA3AF")
+        self.chat_log.tag_config("ai_tag", foreground="#34D399")
+        self.chat_log.configure(state='disabled')
+        self.chat_log.yview(tk.END)
+
+    def trigger_processing(self, event=None):
+        raw_text = self.entry_box.get()
+        if not raw_text.strip():
+            return
+           
+        self.post_log_update("You", raw_text)
+        self.entry_box.delete(0, tk.END)
+       
+        # Call safe execution pipeline
+        bot_reply = get_ai_bot_response(raw_text)
+        self.post_log_update("Engine", bot_reply)
+
+if __name__ == "__main__":
+    app_root = tk.Tk()
+    app_instance = InternshipChatBotUI(app_root)
+    app_root.mainloop()
